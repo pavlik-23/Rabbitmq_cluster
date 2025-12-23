@@ -1,0 +1,60 @@
+---
+###############################################################
+# 🔟 HEALTH CHECK – RabbitMQ
+###############################################################
+- name: HealthCheck | Wait until RabbitMQ node responds
+  command: docker exec {{ container_name }} rabbitmq-diagnostics status
+  register: rmq_status
+  retries: 10            # încearcă de 10 ori
+  delay: 5               # la fiecare 5 secunde
+  until: rmq_status.rc == 0
+  changed_when: false
+  failed_when: rmq_status.rc != 0
+
+- name: HealthCheck | Check cluster status
+  command: docker exec {{ container_name }} rabbitmqctl cluster_status
+  register: rmq_cluster
+  changed_when: false
+  failed_when: rmq_cluster.rc != 0
+
+- name: HealthCheck | List cluster nodes (RabbitMQ 3.13+)
+  command: docker exec {{ container_name }} rabbitmq-diagnostics cluster_status --formatter json
+  register: rmq_cluster_nodes
+  changed_when: false
+  failed_when: rmq_cluster_nodes.rc != 0
+
+- name: HealthCheck | Display cluster nodes
+  debug:
+    msg: |
+      🧩 Cluster nodes ({{ inventory_hostname }}):
+      {{ rmq_cluster_nodes.stdout | from_json | to_nice_json }}
+
+
+- name: HealthCheck | List queues (summary)
+  command: docker exec {{ container_name }} rabbitmqctl list_queues name messages_ready messages_unacknowledged
+  register: rmq_queues
+  changed_when: false
+  failed_when: false  # evită fail dacă nu există cozi
+
+- name: HealthCheck | Memory breakdown
+  command: docker exec {{ container_name }} rabbitmq-diagnostics memory_breakdown
+  register: rmq_memory
+  changed_when: false
+  failed_when: false
+
+- name: HealthCheck | Summary report
+  debug:
+    msg: |
+      ✅ RabbitMQ Health Summary for {{ inventory_hostname }}
+      ---
+      🧠 Status:
+      {{ rmq_status.stdout | default('N/A') }}
+      🧩 Cluster:
+      {{ rmq_cluster.stdout | default('N/A') }}
+      🐇 Nodes:
+      {{ rmq_nodes.stdout | default('N/A') }}
+      📦 Queues:
+      {{ rmq_queues.stdout | default('N/A') }}
+      💾 Memory:
+      {{ rmq_memory.stdout | default('N/A') }}
+

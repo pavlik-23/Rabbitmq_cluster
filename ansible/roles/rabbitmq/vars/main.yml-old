@@ -1,0 +1,48 @@
+# Ports
+amqp_port: 5679
+mgmt_port: 15679
+prom_port: 15699
+
+# Resurse
+mem_limit: "4096m"
+log_max_size: "50m"
+log_max_file: "5"
+
+# Identitate
+nodename_prefix: "rabbit-ansible"
+host_alias_prefix: "rabbitmq-node"
+
+# Căi
+base_dir: "/storage/rabbitmq/{{ nodename_prefix }}"
+data_dir: "{{ base_dir }}/data"
+config_dir: "{{ base_dir }}/config"
+logs_dir: "{{ base_dir }}/logs"
+
+# Imagine/container
+image: "rabbitmq:3.13.7-management-alpine"
+container_name: "rabbitmq_{{ nodename_prefix }}"
+service_name: "rabbitmq_ansible"
+
+# User/vhost inițiale
+rmq_user: "adminmq"
+rmq_pass: "adminmq"
+rmq_vhost: "/"
+
+# Cluster group
+rabbit_group: "rabbitmq"
+
+# Cookie management
+rmq_log_to_file: true   
+rmq_log_file_path: "/var/log/rabbitmq/rabbit.log"
+rmq_cookie_regenerate: true      # regenerează UN cookie comun la fiecare deploy
+rmq_cookie_length: 32
+rmq_cookie_rotate_cold: false    # dacă TRUE: face stop + wipe mnesia înainte (cold rotate distruge clusterul existent)
+# cookie: "VALOARE_FIXA_DACA_VREI"   # dacă setezi asta și rmq_cookie_regenerate=false, păstrează valoarea
+
+
+# Politici HA (exemplul tău)
+ha_policy_name: "lagoon-ha"
+ha_mode: "exactly"
+ha_params: 2
+ha_sync_mode: "automatic"
+ha_sync_batch_size: 5

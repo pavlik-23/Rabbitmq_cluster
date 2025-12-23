@@ -1,0 +1,33 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "{{ log_max_size | default('50m') }}"
+    max-file: "{{ log_max_file | default('5') }}"
+    compress: "true"
+
+services:
+  {{rabbitmq_ansible}}:
+    container_name: {{ container_name }}
+    image: {{ image }}
+    hostname: {{ my_alias }}
+    network_mode: host
+    mem_limit: {{ mem_limit }}
+    environment:
+      RABBITMQ_DEFAULT_USER: "{{ rmq_user }}"
+      RABBITMQ_DEFAULT_PASS: "{{ rmq_pass }}"
+      RABBITMQ_DEFAULT_VHOST: "{{ rmq_vhost }}"
+      RABBITMQ_ERLANG_COOKIE: "{{ rmq_cookie_value }}"
+    volumes:
+      - "./data:/var/lib/rabbitmq"
+      - "./config/rabbitmq-env.conf:/etc/rabbitmq/rabbitmq-env.conf:rw"
+      - "./config/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:rw"
+      - "./config/definitions.json:/etc/rabbitmq/definitions.json:rw"
+      - "./config/enabled_plugins:/etc/rabbitmq/enabled_plugins:rw"
+      - "./logs:/var/log/rabbitmq:rw"
+{% set hosts_list = rabbit_hosts | default([]) | list %}
+{% if hosts_list|length > 0 %}
+    extra_hosts:
+{% for h in hosts_list %}
+      - "{{ host_alias_prefix | default('rabbitmq-node') }}{{ loop.index }}:{{ hostvars[h].ansible_host | default(h) }}"
+{% endfor %}
+{% endif %}

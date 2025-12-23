@@ -1,0 +1,31 @@
+stages:
+  - check
+  - deploy
+
+variables:
+  ANSIBLE_PLAYBOOK_CHECK: "ansible/playbook/check.yml"
+  ANSIBLE_PLAYBOOK_DEPLOY: "ansible/playbook/rabbitmq.yml"
+
+check:
+  stage: check
+  tags:
+    - shell-office-shared-runner
+  script:
+    - >
+     ansible-playbook  "$ANSIBLE_PLAYBOOK_CHECK"
+     --inventory-file ansible/inventory.yml
+  only:
+    - main
+
+
+rabbitmq:
+  stage: deploy
+  tags:
+    - shell-office-shared-runner
+  script:
+    - >
+     ansible-playbook  "$ANSIBLE_PLAYBOOK_DEPLOY"
+     --inventory-file ansible/inventory.yml
+  only:
+    - main
+  when: manual

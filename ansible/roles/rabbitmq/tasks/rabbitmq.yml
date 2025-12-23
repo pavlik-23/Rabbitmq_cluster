@@ -1,0 +1,190 @@
+---
+###############################################################
+# 0️⃣ PRESET & DEFAULTS
+###############################################################
+- name: RabbitMQ | Set default UID/GID
+  set_fact:
+    rmq_uid: "{{ rmq_uid | default(100) }}"
+    rmq_gid: "{{ rmq_gid | default(101) }}"
+
+###############################################################
+# 1️⃣ CLUSTER TOPOLOGY
+###############################################################
+- name: Pick rabbit cluster group
+  set_fact:
+    rabbit_group_effective: "{{ rabbit_group | default('rabbitmq') }}"
+
+- name: Build rabbit_hosts list
+  set_fact:
+    rabbit_hosts: "{{ groups[rabbit_group_effective] | default([]) }}"
+
+- name: Ensure rabbit group has members
+  assert:
+    that: [ "rabbit_hosts | length > 0" ]
+    fail_msg: "Grupul '{{ rabbit_group_effective }}' nu are hosturi în inventory!"
+
+- name: Compute my_ip / my_index / my_alias
+  set_fact:
+    my_ip: "{{ ansible_host | default(inventory_hostname) }}"
+    my_index: "{{ rabbit_hosts.index(inventory_hostname) if (inventory_hostname in rabbit_hosts) else -1 }}"
+    my_alias: "{{ (host_alias_prefix | default('rabbitmq-node')) ~ ((rabbit_hosts.index(inventory_hostname) if (inventory_hostname in rabbit_hosts) else -1) + 1) }}"
+
+- name: Fail if host not in group
+  fail:
+    msg: "Hostul curent '{{ inventory_hostname }}' nu e în grupul '{{ rabbit_group_effective }}'."
+  when: my_index | int < 0
+
+###############################################################
+# 2️⃣ COOKIE MANAGEMENT
+###############################################################
+- name: Decide seed host (primul din grup)
+  set_fact:
+    rabbit_seed_host: "{{ rabbit_hosts[0] }}"
+
+- name: Generate Erlang cookie (run once)
+  when: (rmq_cookie_regenerate | default(true) | bool)
+  run_once: true
+  delegate_to: localhost
+  vars:
+    _len: "{{ rmq_cookie_length | default(32) | int }}"
+  shell: "tr -dc 'A-Za-z0-9' </dev/urandom | head -c {{ _len }}"
+  register: _ck
+  changed_when: true
+
+- name: Publish generated cookie to seed hostvars
+  when: (rmq_cookie_regenerate | default(true) | bool)
+  set_fact:
+    rmq_cookie_generated: "{{ _ck.stdout | trim }}"
+  run_once: true
+  delegate_to: "{{ rabbit_seed_host }}"
+
+- name: Decide final cookie value (shared across nodes)
+  set_fact:
+    rmq_cookie_value: >-
+      {% if cookie is defined and (cookie | length) > 0 and not (rmq_cookie_regenerate | default(true) | bool) -%}
+      {{ cookie | trim }}
+      {%- else -%}
+      {{ hostvars[rabbit_seed_host].rmq_cookie_generated | trim }}
+      {%- endif %}
+
+###############################################################
+# 3️⃣ (OPȚIONAL) COLD ROTATE MNESIA
+###############################################################
+- name: Stop container for cold rotate (optional)
+  command: docker compose down
+  args: { chdir: "{{ base_dir }}" }
+  when: rmq_cookie_rotate_cold | default(false) | bool
+  register: _down
+  changed_when: _down.rc == 0
+  ignore_errors: true
+
+- name: Wipe Mnesia for cold rotate (optional)
+  file:
+    path: "{{ data_dir }}/mnesia"
+    state: absent
+  when: rmq_cookie_rotate_cold | default(false) | bool
+
+###############################################################
+# 4️⃣ DIRECTOARE & PERMISIUNI
+###############################################################
+- name: Ensure base/config/data/logs dirs exist (host)
+  file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode:  "{{ item.mode }}"
+  loop:
+    - { path: "{{ base_dir }}",  owner: 0, group: 0, mode: "0755" }
+    - { path: "{{ config_dir }}",owner: 0, group: 0, mode: "0755" }
+    - { path: "{{ data_dir }}",  owner: "{{ rmq_uid }}", group: "{{ rmq_gid }}", mode: "0755" }
+    - { path: "{{ logs_dir }}",  owner: "{{ rmq_uid }}", group: "{{ rmq_gid }}", mode: "0775" }
+
+- name: Remove pre-existing rabbit.log (optional)
+  file:
+    path: "{{ logs_dir }}/rabbit.log"
+    state: absent
+
+###############################################################
+# 5️⃣ COOKIE FILE
+###############################################################
+- name: Write .erlang.cookie into data volume
+  copy:
+    content: "{{ rmq_cookie_value }}"
+    dest: "{{ data_dir }}/.erlang.cookie"
+    owner: "{{ rmq_uid }}"
+    group: "{{ rmq_gid }}"
+    mode: "0400"
+
+###############################################################
+# 6️⃣ CONFIG FILES
+###############################################################
+- name: Template rabbitmq-env.conf
+  template:
+    src: rabbitmq-env.conf.j2
+    dest: "{{ config_dir }}/rabbitmq-env.conf"
+    mode: "0644"
+
+- name: Template rabbitmq.conf
+  template:
+    src: rabbitmq.conf.j2
+    dest: "{{ config_dir }}/rabbitmq.conf"
+    mode: "0644"
+
+- name: Template definitions.json
+  template:
+    src: definitions.json.j2
+    dest: "{{ config_dir }}/definitions.json"
+    mode: "0644"
+
+- name: Template enabled_plugins
+  template:
+    src: enabled_plugins.j2
+    dest: "{{ config_dir }}/enabled_plugins"
+    mode: "0644"
+
+###############################################################
+# 7️⃣ DOCKER COMPOSE DEPLOY
+###############################################################
+- name: Template docker-compose.yml
+  template:
+    src: docker-compose.j2
+    dest: "{{ base_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Up via docker compose v2
+  command:
+    cmd: docker compose up -d --pull always
+    chdir: "{{ base_dir }}"
+  register: compose_up
+  changed_when: compose_up.rc == 0
+
+###############################################################
+# 8️⃣ PORT CHECK & VALIDARE
+###############################################################
+#- name: Wait for AMQP port
+#  wait_for:
+#    host: "{{ my_ip }}"
+#    port: "{{ amqp_port }}"
+#    timeout: 90
+
+#- name: Wait for mgmt port
+#  wait_for:
+#    host: "{{ my_ip }}"
+#    port: "{{ mgmt_port }}"
+#    timeout: 90
+
+###############################################################
+# 9️⃣ VERIFICARE CLUSTER
+###############################################################
+#- name: Show cluster_status (inside container)
+#  command: docker exec {{ container_name }} rabbitmqctl cluster_status
+#  register: cluster_status
+#  changed_when: false
+
+#- debug:
+#    var: cluster_status.stdout
+
+#- import_tasks: health.yml
+#  tags: [health, verify]
+

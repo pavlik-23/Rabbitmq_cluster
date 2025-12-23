@@ -1,0 +1,24 @@
+{
+  "vhosts": [
+    { "name": "{{ rmq_vhost }}" }
+  ],
+  "users": [
+    { "name": "{{ rmq_user }}", "password": "{{ rmq_pass }}", "tags": "administrator" }
+  ],
+  "permissions": [
+    { "user": "{{ rmq_user }}", "vhost": "{{ rmq_vhost }}", "configure": ".*", "write": ".*", "read": ".*" }
+  ],
+  "policies": [
+    {
+      "vhost": "{{ rmq_vhost }}",
+      "name": "{{ ha_policy_name }}",
+      "pattern": ".*",
+      "definition": {
+        "ha-mode": "{{ ha_mode }}",
+        "ha-params": {{ ha_params }},
+        "ha-sync-mode": "{{ ha_sync_mode }}",
+        "ha-sync-batch-size": {{ ha_sync_batch_size }}
+      }
+    }
+  ]
+}

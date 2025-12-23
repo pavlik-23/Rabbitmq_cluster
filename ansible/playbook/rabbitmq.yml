@@ -1,0 +1,4 @@
+- hosts: rabbitmq
+  gather_facts: true
+  roles:
+    - ../roles/rabbitmq

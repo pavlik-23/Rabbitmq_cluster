@@ -1,0 +1,30 @@
+
+check:
+  hosts:
+    "10.192.24.60":
+      ansible_user: root
+      ping_check: true
+      check_ports: [15679, 15699, 5679]
+    "10.192.24.61":
+      ansible_user: root
+      ping_check: true
+      check_ports: [15679, 15699, 5679]
+    "10.192.24.62":
+      ansible_user: root
+      ping_check: true
+      check_ports: [15679, 15699, 5679]
+
+
+
+rabbitmq:
+  hosts:
+    "10.192.24.60":
+      ansible_user: root
+      ping_check: true
+    "10.192.24.61":
+      ansible_user: root
+      ping_check: true
+    "10.192.24.62":
+      ansible_user: root
+      ping_check: true
+

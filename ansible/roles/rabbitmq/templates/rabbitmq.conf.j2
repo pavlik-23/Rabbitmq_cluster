@@ -1,0 +1,48 @@
+# {{ ansible_managed }}
+loopback_users.guest = false
+
+# Listenere
+listeners.tcp.default = {{ amqp_port }}
+management.tcp.port = {{ mgmt_port }}
+
+# User/vhost inițiale vin din ENV + definitions.json
+default_user = {{ rmq_user }}
+default_pass = {{ rmq_pass }}
+default_vhost = {{ rmq_vhost }}
+
+# Management import
+management.load_definitions = /etc/rabbitmq/definitions.json
+
+# Prometheus
+prometheus.return_per_object_metrics = false
+prometheus.path = /metrics
+prometheus.tcp.port = {{ prom_port }}
+
+# Cluster clasic (static)
+{% for h in rabbit_hosts %}
+cluster_formation.classic_config.nodes.{{ loop.index }} = {{ nodename_prefix }}@{{ host_alias_prefix }}{{ loop.index }}
+{% endfor %}
+
+## --- LOGGING ---
+{% if rmq_log_to_file %}
+log.console = false
+log.file    = {{ rmq_log_file_path }}
+log.file.level = {{ rmq_log_level | default('info') }}
+# Notă: rotația pentru fișierele RabbitMQ se face cu logrotate pe host.
+{% else %}
+log.console = true
+log.console.level = {{ rmq_log_level | default('info') }}
+log.file = false
+{% endif %}
+
+
+## === MEMORIE (limite/alarme) ===
+# Prag de memorie: folosește relativ (procent din RAM vizibil containerului) SAU absolut.
+# Dacă setezi 'rmq_mem_high_absolute', îl folosim pe acela; altfel 'relative'.
+{% if rmq_mem_high_absolute is defined %}
+vm_memory_high_watermark.absolute = {{ rmq_mem_high_absolute }}
+{% else %}
+vm_memory_high_watermark.relative = {{ rmq_mem_high_watermark | default(0.4) }}
+{% endif %}
+# Când să înceapă paginarea (raport din high watermark), de ex. 0.5 = la 50% din prag:
+vm_memory_high_watermark_paging_ratio = {{ rmq_mem_paging_ratio | default(0.5) }}

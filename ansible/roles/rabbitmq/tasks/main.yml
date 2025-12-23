@@ -1,0 +1,3 @@
+---
+- import_tasks: tasks/rabbitmq.yml
+- import_tasks: tasks/health.yml

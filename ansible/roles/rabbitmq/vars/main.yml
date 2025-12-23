@@ -1,0 +1,61 @@
+---
+
+amqp_port: 5679
+mgmt_port: 15679
+prom_port: 15699
+mem_limit: "4096m"
+
+# rmq_mem_high_absolute: "4GB"     # exemplu: absolut (prioritar dacă e setat)
+rmq_mem_high_watermark: 0.4        # relativ (40% din RAM container)
+rmq_mem_paging_ratio: 0.5          # la 50% din watermark începe paging
+
+# Imagine & container
+image: "rabbitmq:3.13.7-management-alpine"
+container_name: "rabbitmq_{{ nodename_prefix }}"
+compose_project_name: "rabbitmq_{{ nodename_prefix }}"
+
+# Căi pe host
+base_dir: "/storage/rabbitmq/{{ nodename_prefix }}"
+data_dir: "{{ base_dir }}/data"           # /var/lib/rabbitmq
+config_dir: "{{ base_dir }}/config"       # conține *.conf, definitions.json, enabled_plugins
+
+# Logging (docker)
+log_max_size: "50m"
+log_max_file: "5"
+
+rmq_log_level: "info"   # alte valori: warning, error, debug
+logs_dir: "/storage/rabbitmq/{{ nodename_prefix }}/logs"
+rmq_log_to_file: true     # false = stdout, true = fișier
+rmq_log_file_path: "/var/log/rabbitmq/rabbit.log"
+
+# Identitate & cluster
+rabbitmq_ansible: "{{nodename_prefix}}"
+nodename_prefix: "rabbit-ansible-pasa"               # => NODENAME = rabbit-favorite@rabbitmq-nodeX
+host_alias_prefix: "rabbitmq-node"               # alias DNS în /etc/hosts/extra_hosts
+
+#cookie: "HwgCdoAYv96S4dI59LZFHVKW"              # Erlang cookie (MUST be identical pe toate nodurile)
+# --- Cookie control ---
+rmq_cookie_regenerate: true      # true => generează automat la fiecare deploy
+rmq_cookie_length: 32           # lungimea cookie-ului (max 255)
+# cookie: ""   
+
+
+# User/vhost inițiale (se aplică prin definitions.json)
+rmq_user: "adminmq"
+rmq_pass: "adminmq"
+rmq_vhost: "/"
+
+# Politici HA (exemplul tău)
+ha_policy_name: "lagoon-ha"
+ha_mode: "exactly"
+ha_params: 2
+ha_sync_mode: "automatic"
+ha_sync_batch_size: 5
+
+
+# Grupul de inventory care conține nodurile clusterului
+rabbit_group: "rabbitmq"
+
+# Cookie management
+rmq_cookie_rotate_cold: false    # dacă TRUE: face stop + wipe mnesia înainte (cold rotate distruge clusterul existent)
+# cookie: "VALOARE_FIXA_DACA_VREI"   # dacă setezi asta și rmq_cookie_regenerate=false, păstrează valoarea
